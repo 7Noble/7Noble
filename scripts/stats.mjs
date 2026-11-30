@@ -19,7 +19,7 @@ async function viaGraphQL() {
     issues { totalCount }
     repositories(first:100, ownerAffiliations:OWNER, isFork:false, privacy:PUBLIC){
       totalCount
-      nodes { stargazerCount languages(first:10, orderBy:{field:SIZE, direction:DESC}){ edges { size node { name color } } } }
+      nodes { name stargazerCount languages(first:10, orderBy:{field:SIZE, direction:DESC}){ edges { size node { name color } } } }
     }
     contributionsCollection { totalCommitContributions contributionCalendar { totalContributions } }
   } }`;
@@ -31,6 +31,9 @@ async function viaGraphQL() {
   const j = await r.json();
   if (!j.data?.user) throw new Error("GraphQL failed: " + JSON.stringify(j.errors ?? j));
   const u = j.data.user;
+  // the profile repo itself (scripts in JS) would skew the numbers
+  u.repositories.nodes = u.repositories.nodes.filter((r) => r.name.toLowerCase() !== u.login.toLowerCase());
+  u.repositories.totalCount = u.repositories.nodes.length;
   const langs = {};
   for (const repo of u.repositories.nodes)
     for (const e of repo.languages.edges) {
@@ -55,7 +58,7 @@ async function viaGraphQL() {
 async function viaREST() {
   const get = async (p) => (await fetch(`https://api.github.com${p}`, { headers: H })).json();
   const u = await get(`/users/${USER}`);
-  const repos = (await get(`/users/${USER}/repos?per_page=100`)).filter((r) => !r.fork);
+  const repos = (await get(`/users/${USER}/repos?per_page=100`)).filter((r) => !r.fork && r.name.toLowerCase() !== USER.toLowerCase());
   const COLORS = { Go: "#00ADD8", TypeScript: "#3178c6", JavaScript: "#f1e05a", Java: "#b07219", Python: "#3572A5", "C++": "#f34b7d", C: "#555555", CSS: "#563d7c", HTML: "#e34c26" };
   const langs = {};
   for (const r of repos)
